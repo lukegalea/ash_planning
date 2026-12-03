@@ -8,3 +8,8 @@ config :ash,
   known_types: []
 
 config :ash, :validate_domain_config_inclusion?, false
+
+if config_env() == :test do
+  config :logger, level: :warning
+  config :ash_open_lineage, transport: AshOpenLineage.Transport.InMemory
+end

@@ -7,7 +7,9 @@ To remove it:
    domain registry/GraphQL/JSON:API/A2UI exposure) so no planning action is reachable.
 2. **Remove host bindings.** Delete the host resources that use
    `fragments: [AshPlanning.Fragment.*]` (ModelVersion, Binding, Run, Candidate,
-   CheckResult), their policies, workers/supervisors and any apply wiring. Generate the
+   CheckResult), their policies, workers/supervisors and any apply wiring
+   (`AshPlanning.Changes.ApplyCandidate`), and the host's `use AshPlanning.Model`
+   modules and calls to `AshPlanning.Loop`. Generate the
    drop-table migration with the host's normal codegen. Applied assignments live in the
    host's own resources and are unaffected; Run/Candidate rows are proposals, not facts.
 3. **Remove the dependency.** Delete `{:ash_planning, ...}` (and `:solverl` if nothing
@@ -16,9 +18,9 @@ To remove it:
 Until step 2 completes the fragments are inert: they hold no processes, schedule nothing
 and never write to a host resource other than their own.
 
-## Deferred
+## The model declaration
 
-The `model :key do ... end` Spark extension (declaring a model binding on a host
-resource) is **not** part of 0.1. It is not extractable as designed yet: the incubating
-kernel implemented `ModelVersion` + seed instead of the DSL. No DSL is invented here;
-it returns in a later release once its shape is settled against real hosts.
+The `model :key do ... end` declaration (`AshPlanning.Model.Dsl`) is part of the package
+since the generic loop (see `docs/DSL.md`, "What is built"). It holds no state: removing
+a model module removes its compile-time hashes, and the `ModelVersion` rows a host
+published from them stay as they are.

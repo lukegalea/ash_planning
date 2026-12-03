@@ -3,7 +3,7 @@
 This records the agreed shape for the `model :key do ... end` Spark extension
 deferred in [REVERSAL.md](REVERSAL.md) ("returns in a later release once its
 shape is settled against real hosts"). The shape is now settled (owner decision,
-2026-11). No code implements it yet; this document is the contract a future
+2026-11). Part of it is built (see "What is built" below); this document is the contract a future
 release builds against, so hosts can plan around it and the design does not
 drift while parked.
 
@@ -51,3 +51,20 @@ they cannot disagree:
   hard.
 - The raw `.mzn` escape hatch stays for everything the nine combinators do not
   express.
+
+## What is built (2026-12)
+
+`AshPlanning.Model.Dsl` implements the model binding and the third artifact:
+
+- `model :key do ... end` declares the key, purpose, the reviewed `.mzn` model and
+  checker, the independent validator and its source, the parameter decision, the
+  capabilities and the backend profile. The three files are hashed at compile time
+  and declared `@external_resource`; `definition/0` is derived from the declaration.
+- `capabilities` takes the nine v1 keys. When the declaration names a `backend`, every
+  capability is checked against that backend's `capabilities/0`, and a missing one is a
+  compile error (artifact 3).
+
+Artifacts 1 and 2 (a combinator lowering to a MiniZinc global in the reviewed `.mzn`
+and to a check in the validator) are not built: the hosts' models are written as raw
+`.mzn` with hand-written validators, so no combinator has a caller yet. The
+combinators stay the settled shape for when one does.

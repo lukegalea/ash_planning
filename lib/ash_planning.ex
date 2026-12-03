@@ -9,6 +9,9 @@ defmodule AshPlanning do
   fragments (attributes, actions, identities — no policies, tenancy, cloak or data layer)
   that a host mixes into its own resources.
 
-  The `model :key do ... end` Spark extension is deferred; see `docs/REVERSAL.md`.
+  `AshPlanning.Model` is what a model supplies (declared with `model :key do ... end`),
+  `AshPlanning.Loop` the prepare, solve and check every host runs, and
+  `AshPlanning.Changes.ApplyCandidate` the apply behind the one fence
+  (`AshPlanning.Fence`), with the settlement of a refused apply.
   """
 end
