@@ -24,7 +24,11 @@ it the module is simply not compiled.
 | `AshPlanning.Validator` | Behaviour: `validate(problem, assignments) :: :ok \| {:error, [violation]}`. |
 | `AshPlanning.Validators.{Intervals, Capacity, Deadlines}` | Generic pure validators. |
 | `AshPlanning.Fragment.{ModelVersion, Binding, Run, Candidate, CheckResult}` | Pure `Spark.Dsl.Fragment` resource fragments. |
-| `AshPlanning.Snapshot` | Accessors/verification over `AshOpenLineage.Snapshot`. |
+| `AshPlanning.Snapshot` | Accessors, verification and the payload envelope codec over `AshOpenLineage.Snapshot`. |
+| `AshPlanning.Model` | Behaviour: what a model supplies to the loop; `use AshPlanning.Model` adds the `model :key do ... end` declaration (`AshPlanning.Model.Dsl`). |
+| `AshPlanning.Loop` | The loop every host runs: `prepare/3`, `solve/4`, `check/5`, over the fragments' own actions. |
+| `AshPlanning.Fence` | The one fence: a pinned snapshot against its inputs as they are now (status, version number, content hash; missing and added inputs). |
+| `AshPlanning.Changes.ApplyCandidate` | The apply: the fence, the model's writes, and the settlement of a refused apply (`mark_stale`, then `reject`). |
 
 The fragments declare attributes, actions, validations and identities only. Policies,
 tenancy, encryption of sealed payloads, relationships and the data layer are the host's:
@@ -53,4 +57,39 @@ mix planning.boundary
 `phoenix*`, `ash_phoenix*`, `ash_enterprise*` or `oban*`, or if `test/`/`priv/` fixtures
 match a non-synthetic marker from `priv/boundary_markers.txt`.
 
-See `usage-rules.md` and `docs/REVERSAL.md`.
+## A model and the loop
+
+```elixir
+defmodule MyApp.Planning.WeeklyRoster do
+  use AshPlanning.Model, otp_app: :my_app
+
+  model :weekly_roster do
+    purpose :"planning.weekly_roster"
+    model_file "priv/planning/weekly_roster.mzn"
+    checker_file "priv/planning/weekly_roster.mzc.mzn"
+    validator MyApp.Planning.RosterValidator
+    validator_file "lib/my_app/planning/roster_validator.ex"
+    capabilities [:integer_variables, :no_overlap]
+    backend AshPlanning.Backend.Solverl
+  end
+
+  # scope/1, build/4, decode/2, summarize/3, obligations/1, validate/2,
+  # current_inputs/2, apply_plan/3
+end
+```
+
+The three files are hashed at compile time; a capability the declared backend lacks is a
+compile error. The host then runs `AshPlanning.Loop.prepare/3` and `solve/4` as its
+machinery actor, and mounts the apply on its Candidate:
+
+```elixir
+changes do
+  change {AshPlanning.Changes.ApplyCandidate,
+          models: [MyApp.Planning.WeeklyRoster],
+          machinery_actor: {MyApp.Planning.Machinery, :actor, []}},
+         on: [:update],
+         where: action_is(:apply)
+end
+```
+
+See `usage-rules.md`, `docs/DSL.md` and `docs/REVERSAL.md`.

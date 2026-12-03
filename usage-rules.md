@@ -22,3 +22,17 @@
   The Solverl backend refuses to run without `prlimit` (`:resource_governor_unavailable`)
   and never kills by process name.
 - Fixtures in `test/` and `priv/` are synthetic. `mix planning.boundary` enforces it.
+- A model is `use AshPlanning.Model, otp_app: ...` plus `model :key do ... end` and the
+  behaviour's callbacks. Run every model through `AshPlanning.Loop` (`prepare/3`,
+  `solve/4`, `check/5`) as the host's machinery actor; do not copy the loop into a host.
+- `build/4`'s `body` is the problem payload: `"data"` is the MiniZinc data, every other
+  key is the model's own. `validate/2` receives the whole payload.
+- Apply through `AshPlanning.Changes.ApplyCandidate` on the host's `Candidate.apply`. Its
+  fence is `AshPlanning.Fence`: `current_inputs/2` must return the inputs as they are now,
+  built the same way `build/4` built them, and a host whose writes must not race a
+  concurrent edit reads its sources `FOR SHARE` there. `apply_plan/3` returns
+  `{:error, {:refused, error}}` for a write-time refusal, so the apply is settled
+  (`mark_stale`, then `reject`).
+- A host that seals `problem_payload`, `result_payload` or `assignments` passes `:unseal`
+  to the loop and the change. The package never decrypts anything itself.
+
