@@ -96,4 +96,10 @@ end
 `AshPlanning.EditSet` (resource, record id, action, and each attribute's old and new
 value), without writing anything.
 
+`AshPlanning.Compare` compares two scenarios run on common random numbers. A snapshot
+holds one number per run key; `Compare.paired/3` matches the keys, reports the mean
+difference with a Student t interval, and lists every run it dropped (errored, or present
+on one side only). Every snapshot, result and encoding carries the label `SIMULATION` and
+`"operational" => false`.
+
 See `usage-rules.md`, `docs/DSL.md` and `docs/REVERSAL.md`.
