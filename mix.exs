@@ -17,7 +17,7 @@ defmodule AshPlanning.MixProject do
       package: [
         licenses: ["MIT"],
         links: %{"GitHub" => @source_url},
-        files: ~w(lib priv/boundary_markers.txt docs usage-rules.md README.md mix.exs)
+        files: ~w(lib priv/boundary_markers.txt docs usage-rules.md README.md LICENSE mix.exs)
       ],
       source_url: @source_url
     ]
