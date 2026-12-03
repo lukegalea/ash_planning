@@ -103,3 +103,14 @@ on one side only). Every snapshot, result and encoding carries the label `SIMULA
 `"operational" => false`.
 
 See `usage-rules.md`, `docs/DSL.md` and `docs/REVERSAL.md`.
+
+## Licence
+
+ash_planning is source-available under the [Individual Use Licence 1.0](LICENSE). It is not open source.
+
+- Anyone may read the source.
+- An individual, acting for themselves, may use and modify it for personal study, evaluation, education or research.
+- Any use by or for an organisation, including government and public bodies, needs a written licence. Ask at luke@ideaforge.org.
+- Software that depends on ash_planning (ash_enterprise does) is covered too.
+
+Versions released before 2026-12-03 remain under the MIT licence they were released with.
