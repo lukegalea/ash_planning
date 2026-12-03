@@ -28,6 +28,21 @@ defmodule AshPlanning.Model do
       `AshPlanning.Loop.preview/2`. It reads as the context's actor and writes nothing;
       where it can, `apply_plan/3` writes what it computed, so the two cannot drift.
 
+  `build/4` may also return `:definitions`: definitions the model resolved while it
+  built (a decision it evaluated, say). The loop pins them in the snapshot after the
+  binding's own.
+
+  ## Model files that are data
+
+  A declared model's files ship with the application and are hashed at compile time.
+  A host whose model files are published data instead (each published model version
+  names its own files, under a directory the host configures) implements
+  `definition/1` in place of `definition/0`: the definition of one published model
+  version, or `:error` for a version the model does not serve. The loop asks for the
+  definition of the run's own model version (`definition_for/2`), and finds a
+  candidate's model by its version (`for_version/2`), so one module serves every
+  version published for it.
+
   ## Declaring a model
 
       defmodule MyApp.Planning.WeeklyRoster do
@@ -72,19 +87,24 @@ defmodule AshPlanning.Model do
           backend_profile: map()
         }
 
-  @typedoc "What `build/4` returns: the inputs, the reasons for any unresolved one, the payload body."
+  @typedoc """
+  What `build/4` returns: the inputs, the reasons for any unresolved one, the payload
+  body, and optionally the definitions the model resolved while building.
+  """
   @type built :: %{
-          effective_at: DateTime.t(),
-          inputs: [Input.t()],
-          reasons: %{optional(String.t()) => String.t()},
-          body: map() | nil,
-          stats: map()
+          required(:effective_at) => DateTime.t(),
+          required(:inputs) => [Input.t()],
+          required(:reasons) => %{optional(String.t()) => String.t()},
+          required(:body) => map() | nil,
+          required(:stats) => map(),
+          optional(:definitions) => [Definition.t()]
         }
 
   @typedoc "The context `current_inputs/2` and `apply_plan/3` run in."
   @type context :: %{actor: term(), tenant: term()}
 
   @callback definition() :: definition()
+  @callback definition(model_version :: map()) :: {:ok, definition()} | :error
   @callback scope(keyword()) :: map()
   @callback build(struct(), keyword(), DateTime.t(), [Definition.t()]) ::
               {:ok, built()} | {:error, term()}
@@ -99,7 +119,7 @@ defmodule AshPlanning.Model do
   @callback edits(candidate :: struct(), payload :: map(), context()) ::
               {:ok, [map()]} | {:error, term()}
 
-  @optional_callbacks edits: 3
+  @optional_callbacks edits: 3, definition: 0, definition: 1
 
   use Spark.Dsl,
     default_extensions: [extensions: [AshPlanning.Model.Dsl]],
@@ -154,9 +174,61 @@ defmodule AshPlanning.Model do
   @doc ~S[The model in `models` declared under `key` (`"weekly_roster"`).]
   @spec for_key([module()], String.t()) :: {:ok, module()} | :error
   def for_key(models, key) when is_list(models) do
-    case Enum.find(models, &(&1.definition().key == key)) do
+    case Enum.find(models, &(declared?(&1) and &1.definition().key == key)) do
       nil -> :error
       model -> {:ok, model}
     end
+  end
+
+  @doc """
+  The model in `models` that serves a published model version (a map with its `key`):
+  a declared model whose key is the version's, else the first model whose
+  `definition/1` returns a definition for the version under the version's key.
+  """
+  @spec for_version([module()], map()) :: {:ok, module()} | :error
+  def for_version(models, %{key: key} = version) when is_list(models) do
+    case for_key(models, key) do
+      {:ok, model} ->
+        {:ok, model}
+
+      :error ->
+        case Enum.find(models, &serves?(&1, version)) do
+          nil -> :error
+          model -> {:ok, model}
+        end
+    end
+  end
+
+  @doc """
+  The definition `model` runs a published model version with: the version's own
+  (`definition/1`) for a model whose files are data, else the model's declaration.
+  `:error` when the model does not serve the version.
+  """
+  @spec definition_for(module(), map() | nil) :: {:ok, definition()} | :error
+  def definition_for(model, version) do
+    cond do
+      not is_nil(version) and data?(model) -> data_definition(model, version)
+      declared?(model) -> {:ok, model.definition()}
+      true -> :error
+    end
+  end
+
+  defp serves?(model, %{key: key} = version) do
+    data?(model) and match?({:ok, %{key: ^key}}, data_definition(model, version))
+  end
+
+  defp data_definition(model, version) do
+    case model.definition(version) do
+      {:ok, %{} = definition} -> {:ok, definition}
+      _ -> :error
+    end
+  end
+
+  defp declared?(model), do: exported?(model, :definition, 0)
+  defp data?(model), do: exported?(model, :definition, 1)
+
+  defp exported?(model, function, arity) do
+    Code.ensure_loaded(model)
+    function_exported?(model, function, arity)
   end
 end

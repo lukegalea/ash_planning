@@ -120,7 +120,7 @@ defmodule AshPlanning.Test.Loop.Candidate do
     change AshPlanning.Test.Loop.LogDecision, on: [:update]
 
     change {AshPlanning.Changes.ApplyCandidate,
-            models: [AshPlanning.Test.Loop.SlotModel],
+            models: [AshPlanning.Test.Loop.SlotModel, AshPlanning.Test.Loop.DataSlotModel],
             machinery_actor: {AshPlanning.Test.Loop, :machinery, []}},
            on: [:update],
            where: action_is(:apply)
