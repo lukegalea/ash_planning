@@ -23,7 +23,10 @@ defmodule AshPlanning.Model do
       independently of the model;
     * `current_inputs/2` and `apply_plan/3`: the inputs as they are now, for the
       fence, and the writes of `Candidate.apply`. Both get the apply's `context`
-      (`%{actor: actor, tenant: tenant}`); the writes are made as that actor.
+      (`%{actor: actor, tenant: tenant}`); the writes are made as that actor;
+    * `edits/3` (optional): the same writes as a pure `AshPlanning.EditSet`, for
+      `AshPlanning.Loop.preview/2`. It reads as the context's actor and writes nothing;
+      where it can, `apply_plan/3` writes what it computed, so the two cannot drift.
 
   ## Declaring a model
 
@@ -93,6 +96,10 @@ defmodule AshPlanning.Model do
   @callback current_inputs(payload :: map(), context()) :: {:ok, [Input.t()]} | {:error, term()}
   @callback apply_plan(candidate :: struct(), payload :: map(), context()) ::
               {:ok, map()} | {:error, {:refused, term()}} | {:error, term()}
+  @callback edits(candidate :: struct(), payload :: map(), context()) ::
+              {:ok, [map()]} | {:error, term()}
+
+  @optional_callbacks edits: 3
 
   use Spark.Dsl,
     default_extensions: [extensions: [AshPlanning.Model.Dsl]],

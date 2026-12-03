@@ -15,7 +15,10 @@ defmodule AshPlanning.Test.Loop.Slot do
   @moduledoc false
   # A synthetic operational row a plan reads and writes: a slot with a start and a
   # version number that every write bumps.
-  use Ash.Resource, domain: AshPlanning.Test.Loop.Domain, data_layer: Ash.DataLayer.Ets
+  use Ash.Resource,
+    domain: AshPlanning.Test.Loop.Domain,
+    data_layer: Ash.DataLayer.Ets,
+    notifiers: [AshPlanning.Test.Loop.WriteLog]
 
   attributes do
     uuid_primary_key :id
@@ -43,6 +46,36 @@ defmodule AshPlanning.Test.Loop.Slot do
         )
       end
     end
+  end
+end
+
+defmodule AshPlanning.Test.Loop.WriteLog do
+  @moduledoc false
+  # What a write recorded, as the audit log would: the resource, the key, the action and
+  # its type, and each changed attribute's old and new value. A property test compares a
+  # preview with this.
+  use Ash.Notifier
+
+  @impl true
+  def notify(%Ash.Notifier.Notification{} = notification) do
+    %{data: data, changeset: changeset} = notification
+
+    changes =
+      for {attribute, new} <- changeset.attributes,
+          {:ok, old} = Map.fetch(changeset.data, attribute),
+          old != new,
+          into: %{},
+          do: {attribute, {old, new}}
+
+    AshPlanning.Test.Loop.record_write(%{
+      resource: notification.resource,
+      record_id: data.id,
+      action_type: notification.action.type,
+      action: notification.action.name,
+      changes: changes
+    })
+
+    :ok
   end
 end
 
@@ -131,6 +164,13 @@ defmodule AshPlanning.Test.Loop do
   def person(n \\ 2), do: %{id: "00000000-0000-4000-8000-00000000000#{n}", kind: :person}
 
   def start_log, do: Agent.start_link(fn -> [] end, name: __MODULE__.Log)
+
+  def start_writes, do: Agent.start_link(fn -> [] end, name: __MODULE__.Writes)
+
+  def record_write(write),
+    do: if(Process.whereis(__MODULE__.Writes), do: Agent.update(__MODULE__.Writes, &[write | &1]))
+
+  def writes, do: Agent.get(__MODULE__.Writes, &Enum.reverse/1)
 
   def log(entry) do
     if Process.whereis(__MODULE__.Log), do: Agent.update(__MODULE__.Log, &[entry | &1])

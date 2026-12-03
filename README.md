@@ -74,7 +74,7 @@ defmodule MyApp.Planning.WeeklyRoster do
   end
 
   # scope/1, build/4, decode/2, summarize/3, obligations/1, validate/2,
-  # current_inputs/2, apply_plan/3
+  # current_inputs/2, apply_plan/3, and optionally edits/3 for a preview
 end
 ```
 
@@ -91,5 +91,9 @@ changes do
          where: action_is(:apply)
 end
 ```
+
+`AshPlanning.Loop.preview/2` returns what an apply would write now as an
+`AshPlanning.EditSet` (resource, record id, action, and each attribute's old and new
+value), without writing anything.
 
 See `usage-rules.md`, `docs/DSL.md` and `docs/REVERSAL.md`.

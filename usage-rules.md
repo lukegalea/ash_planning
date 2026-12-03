@@ -33,6 +33,13 @@
   concurrent edit reads its sources `FOR SHARE` there. `apply_plan/3` returns
   `{:error, {:refused, error}}` for a write-time refusal, so the apply is settled
   (`mark_stale`, then `reject`).
+- To show a reviewer what an apply would write, a model implements the optional
+  `edits/3` (pure: reads as the viewer, writes nothing; make `apply_plan/3` write what it
+  computed where it can) and the host calls `AshPlanning.Loop.preview/2`. It returns an
+  `AshPlanning.EditSet`, `{:error, {:drift, entries}}` when the fence would refuse,
+  `{:error, :decided}` for a closed candidate and `{:error, :no_preview}` for a model
+  without `edits/3`. Never show `:no_preview` as "no changes": an empty set is a preview
+  that found nothing to write. Test each preview against its apply with a property test.
 - A host that seals `problem_payload`, `result_payload` or `assignments` passes `:unseal`
   to the loop and the change. The package never decrypts anything itself.
 
