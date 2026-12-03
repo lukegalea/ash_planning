@@ -14,7 +14,8 @@ defmodule AshPlanning.Loop do
        checked twice, by the MiniZinc checker and by the model's independent
        validator; the verdicts are recorded (`CheckResult.record`,
        `Candidate.record_check`).
-    4. apply: `AshPlanning.Changes.ApplyCandidate` on the host's `Candidate.apply`,
+    4. `preview/2`: what an apply would write now, as a pure `AshPlanning.EditSet`.
+    5. apply: `AshPlanning.Changes.ApplyCandidate` on the host's `Candidate.apply`,
        behind the one fence (`AshPlanning.Fence`).
 
   The loop calls the fragments' own actions on the host's resources, as the actor the
@@ -36,7 +37,7 @@ defmodule AshPlanning.Loop do
 
   alias AshOpenLineage.Snapshot
   alias AshOpenLineage.Snapshot.{CanonicalJSON, Definition, Input}
-  alias AshPlanning.{Error, Problem, SolveResult}
+  alias AshPlanning.{Error, Model, Problem, SolveResult}
   alias AshPlanning.Snapshot, as: PlanningSnapshot
 
   @recordable_reasons [
@@ -570,6 +571,92 @@ defmodule AshPlanning.Loop do
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  # ── target and preview ───────────────────────────────────────────────────
+
+  @doc """
+  What a candidate's plan is about, read back: its run's model (picked from `:models` by
+  the model version's key), the run's problem payload and the snapshot sealed in it,
+  its digest verified. Shared by the apply and the preview.
+
+  Options: `:models` as the second argument, `:tenant` and `:unseal` as in the common
+  options. Reads as the system: these are the loop's own rows.
+  """
+  @spec target(struct(), [module()], keyword()) ::
+          {:ok, %{model: module(), payload: map(), snapshot: Snapshot.t()}} | {:error, term()}
+  def target(candidate, models, opts) do
+    tenant = opts[:tenant]
+
+    with {:ok, run} <- related(candidate.__struct__, :run, candidate.run_id, tenant),
+         {:ok, version} <- related(run.__struct__, :model_version, run.model_version_id, tenant),
+         {:ok, model} <- Model.for_key(models, version.key) |> model_result(),
+         {:ok, payload} <- payload(run, :problem_payload, opts),
+         {:ok, snapshot} <- PlanningSnapshot.from_payload(payload) do
+      {:ok, %{model: model, payload: payload, snapshot: snapshot}}
+    end
+  end
+
+  defp model_result({:ok, model}), do: {:ok, model}
+  defp model_result(:error), do: {:error, :model_unavailable}
+
+  defp related(resource, relationship, id, tenant) do
+    case Ash.Resource.Info.relationship(resource, relationship) do
+      %{destination: destination} ->
+        case Ash.get(destination, id, tenant: tenant, authorize?: false) do
+          {:ok, record} -> {:ok, record}
+          {:error, _} -> {:error, {:unavailable, relationship}}
+        end
+
+      nil ->
+        {:error, {:unavailable, relationship}}
+    end
+  end
+
+  @doc """
+  What applying a candidate would write, now, as an `AshPlanning.EditSet`. Pure: it
+  reads and writes nothing, calls no action, and leaves the candidate and the sources as
+  they are; the same records give the same set.
+
+  It follows the apply's own path up to the writes: the model, the sealed payload, the
+  fence against the inputs as they are now (`{:error, {:drift, entries}}` when the plan
+  would be refused as stale), then the model's `edits/3` as the viewer. A candidate that
+  is no longer open (`:rejected`, `:applied`, `:superseded`) has nothing to preview
+  (`{:error, :decided}`), and a model without `edits/3` has no preview
+  (`{:error, :no_preview}`): never an empty set.
+
+  Options: `:models` (required), `:actor` (the viewer; the model reads as them),
+  `:tenant` and `:unseal`.
+  """
+  @spec preview(struct(), keyword()) :: {:ok, AshPlanning.EditSet.t()} | {:error, term()}
+  def preview(candidate, opts) do
+    context = %{actor: opts[:actor], tenant: opts[:tenant]}
+
+    with :ok <- open(candidate),
+         {:ok, models} <- fetch_opt(opts, :models),
+         {:ok, %{model: model, payload: payload, snapshot: snapshot}} <-
+           target(candidate, models, opts),
+         :ok <- previewable(model),
+         {:ok, current} <- model.current_inputs(payload, context),
+         :ok <- fence(snapshot, current),
+         {:ok, edits} <- model.edits(candidate, payload, context) do
+      AshPlanning.EditSet.new(edits)
+    end
+  end
+
+  defp open(%{disposition: disposition}) when disposition in [:proposed, :approved], do: :ok
+  defp open(_candidate), do: {:error, :decided}
+
+  defp previewable(model) do
+    Code.ensure_loaded(model)
+    if function_exported?(model, :edits, 3), do: :ok, else: {:error, :no_preview}
+  end
+
+  defp fence(snapshot, current) do
+    case AshPlanning.Fence.check(snapshot, current) do
+      :ok -> :ok
+      {:drift, entries} -> {:error, {:drift, entries}}
     end
   end
 

@@ -59,8 +59,7 @@ defmodule AshPlanning.Changes.ApplyCandidate do
   require Ash.Query
   require Logger
 
-  alias AshPlanning.{Fence, Loop, Model}
-  alias AshPlanning.Snapshot, as: PlanningSnapshot
+  alias AshPlanning.{Fence, Loop}
 
   @impl true
   def init(opts) do
@@ -98,11 +97,8 @@ defmodule AshPlanning.Changes.ApplyCandidate do
     apply_context = %{actor: context.actor, tenant: tenant}
 
     with :ok <- still_applicable(changeset),
-         {:ok, run} <- related(changeset.resource, :run, candidate.run_id, tenant),
-         {:ok, version} <- related(run.__struct__, :model_version, run.model_version_id, tenant),
-         {:ok, model} <- model(opts, version),
-         {:ok, payload} <- Loop.payload(run, :problem_payload, unseal: unseal(opts, tenant)),
-         {:ok, snapshot} <- PlanningSnapshot.from_payload(payload),
+         {:ok, %{model: model, payload: payload, snapshot: snapshot}} <-
+           Loop.target(candidate, opts[:models], tenant: tenant, unseal: unseal(opts, tenant)),
          {:ok, current} <- model.current_inputs(payload, apply_context),
          :ok <- Fence.check(snapshot, current),
          {:ok, outcome} <- model.apply_plan(candidate, payload, apply_context) do
@@ -150,26 +146,6 @@ defmodule AshPlanning.Changes.ApplyCandidate do
       end
     else
       :ok
-    end
-  end
-
-  defp related(resource, relationship, id, tenant) do
-    case Ash.Resource.Info.relationship(resource, relationship) do
-      %{destination: destination} ->
-        case Ash.get(destination, id, tenant: tenant, authorize?: false) do
-          {:ok, record} -> {:ok, record}
-          {:error, _} -> {:error, {:unavailable, relationship}}
-        end
-
-      nil ->
-        {:error, {:unavailable, relationship}}
-    end
-  end
-
-  defp model(opts, version) do
-    case Model.for_key(opts[:models], version.key) do
-      {:ok, model} -> {:ok, model}
-      :error -> {:error, :model_unavailable}
     end
   end
 

@@ -88,6 +88,33 @@ defmodule AshPlanning.Test.Loop.SlotModel do
     end)
   end
 
+  @impl true
+  def edits(candidate, _payload, context) do
+    if hook = Process.get({__MODULE__, :on_edits}), do: hook.(context)
+
+    %{"moves" => moves} = Jason.decode!(candidate.assignments)
+
+    {:ok,
+     for %{"id" => id, "start" => start} <- moves do
+       slot = Ash.get!(Slot, id, authorize?: false)
+
+       %{
+         resource: Slot,
+         record_id: id,
+         action_type: :update,
+         action: :move,
+         changes:
+           Enum.reject(
+             [
+               start: {slot.start, start},
+               version_number: {slot.version_number, slot.version_number + 1}
+             ],
+             fn {_attribute, {old, new}} -> old == new end
+           )
+       }
+     end}
+  end
+
   defp slots, do: Slot |> Ash.Query.sort(label: :asc) |> Ash.read!(authorize?: false)
 
   defp input(slot, status) do
