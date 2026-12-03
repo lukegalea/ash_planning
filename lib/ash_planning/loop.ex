@@ -114,13 +114,21 @@ defmodule AshPlanning.Loop do
 
   defp build(run, model, opts, cutoff) do
     with {:ok, version} <- fetch_opt(opts, :model_version),
+         {:ok, declared} <- model_definition(model, version),
          {:ok, binding_fun} <- fetch_opt(opts, :binding),
          {:ok, binding} <- binding(binding_fun, cutoff),
          {:ok, definitions} <- definitions(binding, version),
          {:ok, built} <- model.build(run, opts, cutoff, definitions) do
-      assemble(run, model, cutoff, built, definitions, opts)
+      assemble(run, declared, cutoff, built, definitions, opts)
     else
       {:error, reason} -> {:failed, reason}
+    end
+  end
+
+  defp model_definition(model, version) do
+    case Model.definition_for(model, version) do
+      {:ok, definition} -> {:ok, definition}
+      :error -> {:error, :model_unavailable}
     end
   end
 
@@ -131,13 +139,20 @@ defmodule AshPlanning.Loop do
     end
   end
 
-  defp assemble(run, model, cutoff, built, definitions, opts) do
+  defp assemble(run, declared, cutoff, built, definitions, opts) do
     unresolved = Enum.filter(built.inputs, &(&1.status != :value))
     stats = Map.put(built.stats || %{}, "inputs", length(built.inputs))
 
+    # The binding's definitions first, then any the model resolved while building.
+    definitions =
+      Enum.uniq_by(
+        definitions ++ Map.get(built, :definitions, []),
+        &{&1.kind, &1.key, &1.version}
+      )
+
     base = %Snapshot{
       id: run.id,
-      purpose: model.definition().purpose_atom,
+      purpose: declared.purpose_atom,
       effective_at: built.effective_at,
       knowledge_cutoff: cutoff,
       world: run.world,
@@ -223,6 +238,7 @@ defmodule AshPlanning.Loop do
   """
   @spec solve(struct(), module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
   def solve(run, model, model_version, opts) do
+    opts = Keyword.put_new(opts, :model_version, model_version)
     backend = Keyword.get(opts, :backend, AshPlanning.Backend.Solverl)
     timeout = Keyword.get(opts, :await_timeout, 120_000)
 
@@ -243,8 +259,12 @@ defmodule AshPlanning.Loop do
   end
 
   defp problem(model, version, payload, opts) do
-    definition = model.definition()
+    with {:ok, definition} <- model_definition(model, version) do
+      definition_problem(definition, version, payload, opts)
+    end
+  end
 
+  defp definition_problem(definition, version, payload, opts) do
     if version.model_sha256 == sha256_file(definition.model_path) and
          version.checker_sha256 == sha256_file(definition.checker_path) do
       profile = version.backend_profile || %{}
@@ -409,7 +429,9 @@ defmodule AshPlanning.Loop do
   and one already checked is left alone.
 
   Options: the common ones, `:candidate` and `:check_result` (required), `:backend`
-  and `:checker_data` as for `solve/4`.
+  and `:checker_data` as for `solve/4`, and `:model_version` (the run's pinned
+  version: the checker model run when the backend recorded no verdict is that
+  version's, `AshPlanning.Model.definition_for/2`).
   """
   @spec check(struct(), map(), [map()], module(), keyword()) :: :ok | {:error, term()}
   def check(run, payload, backend_candidates, model, opts) do
@@ -505,10 +527,17 @@ defmodule AshPlanning.Loop do
   end
 
   defp run_checker(model, payload, data, opts) do
+    case Model.definition_for(model, opts[:model_version]) do
+      {:ok, definition} -> run_definition_checker(definition, payload, data, opts)
+      :error -> {:checker_failed, "checker_error"}
+    end
+  end
+
+  defp run_definition_checker(definition, payload, data, opts) do
     backend = Keyword.get(opts, :backend, AshPlanning.Backend.Solverl)
 
     problem = %Problem{
-      model_path: model.definition().checker_path,
+      model_path: definition.checker_path,
       data:
         (payload["data"] || %{})
         |> Map.merge(data)
@@ -591,7 +620,7 @@ defmodule AshPlanning.Loop do
 
     with {:ok, run} <- related(candidate.__struct__, :run, candidate.run_id, tenant),
          {:ok, version} <- related(run.__struct__, :model_version, run.model_version_id, tenant),
-         {:ok, model} <- Model.for_key(models, version.key) |> model_result(),
+         {:ok, model} <- Model.for_version(models, version) |> model_result(),
          {:ok, payload} <- payload(run, :problem_payload, opts),
          {:ok, snapshot} <- PlanningSnapshot.from_payload(payload) do
       {:ok, %{model: model, payload: payload, snapshot: snapshot}}
