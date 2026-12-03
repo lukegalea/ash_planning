@@ -49,4 +49,14 @@ defmodule AshPlanning.BackendTest do
   test "solverl adapter is present iff solverl is available" do
     assert Code.ensure_loaded?(AshPlanning.Backend.Solverl) == Code.ensure_loaded?(MinizincSolver)
   end
+
+  test "memory exhaustion is classified resource_exhausted, other solver output is runtime" do
+    for text <- ["out of memory\n", "std::bad_alloc\n"] do
+      assert %AshPlanning.Error{kind: :resource_exhausted} =
+               AshPlanning.Backend.Solverl.classify_error(text)
+    end
+
+    assert %AshPlanning.Error{kind: :runtime} =
+             AshPlanning.Backend.Solverl.classify_error("syntax error")
+  end
 end
