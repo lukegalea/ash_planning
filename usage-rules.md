@@ -43,3 +43,8 @@
 - A host that seals `problem_payload`, `result_payload` or `assignments` passes `:unseal`
   to the loop and the change. The package never decrypts anything itself.
 
+- Compare scenarios with `AshPlanning.Compare`: `snapshot/2` per scenario, then `paired/3`.
+  Both scenarios must read the same random numbers per run key; the module pairs by key
+  and cannot check the draws. Show the interval and the dropped runs with the mean. Keep
+  the `SIMULATION` label on whatever you render, and never feed a comparison into an
+  operational report. A result with `interval: nil` has too few pairs for one.
