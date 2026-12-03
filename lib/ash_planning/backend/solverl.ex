@@ -535,7 +535,9 @@ if Code.ensure_loaded?(MinizincSolver) do
 
     @doc false
     def classify_error(text) when is_binary(text) do
-      if String.contains?(text, "out of memory"),
+      # Under an address-space cap MiniZinc reports either its own "out of memory" or the C++
+      # runtime's `std::bad_alloc` (MiniZinc 2.10.1).
+      if String.contains?(text, ["out of memory", "bad_alloc"]),
         do: %Error{kind: :resource_exhausted, message: String.trim(text)},
         else: %Error{kind: :runtime, message: String.trim(text)}
     end
