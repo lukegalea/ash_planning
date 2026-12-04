@@ -30,7 +30,7 @@ defmodule AshPlanning.MixProject do
 
   defp deps do
     [
-      {:ash, "~> 3.0"},
+      {:ash, "~> 3.39"},
       {:ash_open_lineage, github: "lukegalea/ash_open_lineage"},
       {:solverl, "~> 1.1", optional: true},
       {:jason, "~> 1.4"},
