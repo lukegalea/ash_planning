@@ -15,7 +15,7 @@ defmodule AshPlanning.MixProject do
       description:
         "A constraint-solving proposal kernel for Ash: backends, IR, validators, resource fragments.",
       package: [
-        licenses: ["MIT"],
+        licenses: ["LicenseRef-Individual-Use-1.0"],
         links: %{"GitHub" => @source_url},
         files: ~w(lib priv/boundary_markers.txt docs usage-rules.md README.md LICENSE mix.exs)
       ],
