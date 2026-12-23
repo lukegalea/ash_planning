@@ -13,7 +13,8 @@ defmodule AshPlanning.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       description:
-        "A constraint-solving proposal kernel for Ash: backends, IR, validators, resource fragments.",
+        "Constraint solving for Ash that only proposes: a solver suggests assignments, two " <>
+          "checkers verify them, and a person commits one.",
       package: [
         licenses: ["LicenseRef-Individual-Use-1.0"],
         links: %{"GitHub" => @source_url},
