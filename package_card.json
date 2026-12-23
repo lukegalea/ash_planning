@@ -1,0 +1,82 @@
+{
+  "status": {
+    "stage": "early",
+    "note": "Version 0.1.0, git only. Source-available, not open source."
+  },
+  "spectrum": {
+    "rung": "declaration",
+    "note": "Declared constraints and independent validators decide whether a plan is correct. A solver only proposes, and a person commits."
+  },
+  "links": {
+    "domain_map": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/DOMAIN-MAP.md",
+    "spectrum": "https://github.com/lukegalea/ash_enterprise/blob/main/docs/manifesto/08-models-observe-declarations-decide.md#the-spectrum"
+  },
+  "works_with": [
+    {
+      "package": "ash_open_lineage",
+      "enables": "Each run is pinned to a snapshot of the definitions and inputs it was solved from.",
+      "evidence": "lib/ash_planning/snapshot.ex"
+    },
+    {
+      "package": "solverl",
+      "enables": "A backend that solves your MiniZinc model under time and memory limits.",
+      "evidence": "lib/ash_planning/backend/solverl.ex"
+    },
+    {
+      "package": "ash_paper",
+      "enables": "A record over time of which schema, layout and theme each document kind used.",
+      "evidence": "lib/ash_planning/fragment/binding.ex"
+    },
+    {
+      "package": "ash_discrete_business_events",
+      "enables": "Compare two simulated scenarios run on the same random numbers.",
+      "evidence": "lib/ash_planning/compare.ex"
+    }
+  ],
+  "surfaces": [
+    {
+      "name": "`use AshPlanning.Model`",
+      "kind": "DSL: the model file, checker, validator and capabilities",
+      "evidence": "lib/ash_planning/model/dsl.ex"
+    },
+    {
+      "name": "`AshPlanning.Fragment.*`",
+      "kind": "five resource fragments: model version, binding, run, candidate, check result",
+      "evidence": "lib/ash_planning/fragment/candidate.ex"
+    },
+    {
+      "name": "`AshPlanning.Backend`, `AshPlanning.Validator`",
+      "kind": "behaviours: the solver, and the independent check",
+      "evidence": "lib/ash_planning/backend.ex"
+    },
+    {
+      "name": "`AshPlanning.Loop`",
+      "kind": "functions: prepare, solve, check and preview",
+      "evidence": "lib/ash_planning/loop.ex"
+    },
+    {
+      "name": "`AshPlanning.Changes.ApplyCandidate`",
+      "kind": "change: applies an approved candidate only if its inputs have not moved",
+      "evidence": "lib/ash_planning/changes/apply_candidate.ex"
+    },
+    {
+      "name": "`AshPlanning.Compare`",
+      "kind": "paired comparison of two scenarios, labelled as simulation",
+      "evidence": "lib/ash_planning/compare.ex"
+    },
+    {
+      "name": "`mix planning.boundary`",
+      "kind": "checks the package's dependency boundary",
+      "evidence": "lib/mix/tasks/planning.boundary.ex"
+    }
+  ],
+  "example": "test/ash_planning/loop_test.exs",
+  "limits": [
+    "The licence does not allow organisations or production use without a written licence.",
+    "It ships no policies. Keeping approve and apply for people is yours, as are tenancy, sealing, relationships and the data layer.",
+    "It runs no jobs and has no screens. Your application calls the loop.",
+    "Of the agreed capability combinators, only the declaration and its capability check are built. Models are raw MiniZinc with hand-written validators.",
+    "The MiniZinc backend needs MiniZinc and `prlimit`, and refuses to run without `prlimit`.",
+    "Scenario comparisons are simulation only, and every result says so."
+  ]
+}
