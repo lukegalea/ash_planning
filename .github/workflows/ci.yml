@@ -34,6 +34,8 @@ jobs:
       SHELL: /bin/sh
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the usage rules check compares with the base branch
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "27.3.4"
@@ -46,6 +48,10 @@ jobs:
           key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
       - run: mix deps.get
       - run: mix format --check-formatted
+      # A module or task the usage rules name must exist, and a change to what lib/
+      # offers its callers comes with a change to usage-rules.md, or a commit
+      # trailer saying why not. A copy of lukegalea/ci-kit usage-rules-check: fix it there.
+      - run: scripts/check-usage-rules
       # dev env: the ETS test hosts (test env) legitimately warn about identity pre_check_with.
       - run: MIX_ENV=dev mix compile --warnings-as-errors
       - run: mix test
