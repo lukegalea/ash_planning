@@ -14,6 +14,9 @@
 - Numbers are `Decimal`, never `Float`. Violations carry structural values only.
 - Validators (`AshPlanning.Validator`) must be written independently of the model; do not
   share lowering code between model and validator. Intervals are half-open `[start, end)`.
+- Three generic validators ship: `AshPlanning.Validators.Intervals` (no overlap),
+  `Capacity` (summed demand never over a limit) and `Deadlines` (release and deadline
+  windows). Call them from your own before writing one.
 - Look a binding up by `AshPlanning.Fragment.Binding.selector(model_key, purpose)`: it is
   the exact string `:bind` stores. Never spell the selector JSON in host code.
 - Snapshots carry references and hashes only. Verify with `AshPlanning.Snapshot.verify/1`;
